@@ -171,11 +171,17 @@ or `... < file`) instead of a notes=/note= pair.
 `get --fields notes --show-secrets` prints the note body back byte-for-byte
 (no label), so the pair above round-trips a whole file through the vault.
 
+The server caps the encrypted Notes field at 10,000 characters on Bitwarden
+and on Vaultwarden by default (about 7.4 KB of text); a self-hosted Vaultwarden
+can raise it. A larger note is rejected with the server's own validation
+message, which names the field and the limit it enforces. Split the file
+across entries or trim it before adding.
+
 Adding an entry never overwrites an existing one by name \u{2014} names are
 not unique (Bitwarden allows e.g. two logins both called \"GitHub\"). If an
 entry of the same name AND type already exists, `add` warns on stderr but
 still creates a new entry, unless --replace is given, in which case the
-existing entry (or entries) are deleted first."
+existing entry (or entries) are deleted only after the new one is stored."
     )]
     Add {
         /// Name of the entry
@@ -192,7 +198,7 @@ existing entry (or entries) are deleted first."
         /// Read notes content from standard input instead of notes=/note=
         #[arg(long, action = clap::ArgAction::SetTrue)]
         stdin: bool,
-        /// Delete any existing entry with the same name and type before adding
+        /// Delete any existing entry with the same name and type after adding
         #[arg(long, action = clap::ArgAction::SetTrue)]
         replace: bool,
     },

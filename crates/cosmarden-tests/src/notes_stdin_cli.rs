@@ -100,6 +100,93 @@ async fn test_add_note_from_stdin() -> Result<()> {
     Ok(())
 }
 
+/// Bitwarden caps the *encrypted* Notes field at 10,000 characters, which is
+/// about 7.4 KB of text (AES-CBC + PKCS7 + base64). A larger file used to fail
+/// with a bare "400" and, worse, `--replace` had already deleted the entry the
+/// user was updating — the replacement error destroyed the original. Both
+/// halves are pinned here: the server's reason must reach the CLI, and the old
+/// entry must survive a rejected replacement.
+#[tokio::test]
+async fn test_oversized_note_replace_keeps_existing_entry() -> Result<()> {
+    let env = setup_env().await?;
+
+    let email = "oversizedreplace@example.com";
+    let password = "oversizedreplacepassword123";
+    register_user(&env.vault_url, email, password).await?;
+
+    let client = AgentClient::new_with_socket(env.socket_path.clone());
+    client
+        .send(Action::Login {
+            email: email.to_string(),
+            password: password.to_string(),
+            server_url: Some(env.vault_url.clone()),
+            remember_me: true,
+            two_factor_token: None,
+            two_factor_provider: None,
+            two_factor_code: None,
+            device_verification_code: None,
+        })
+        .await?;
+
+    let output = env
+        .cli_cmd()
+        .args(["note", "add", "Keep Me", "notes=original"])
+        .output()?;
+    assert!(
+        output.status.success(),
+        "initial add failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    // 9,000 ASCII bytes encrypt to ~12 KB — past the 10,000-character cap.
+    let oversized = "x".repeat(9_000);
+    let (success, _stdout, stderr) = run_cli_with_stdin(
+        &env,
+        &["note", "add", "Keep Me", "--replace", "--stdin"],
+        &oversized,
+    )?;
+    assert!(!success, "an oversized note must be rejected");
+    assert!(
+        stderr.contains("Notes") && stderr.contains("10000"),
+        "the server's validation message must reach the CLI, got: {stderr}"
+    );
+
+    client.send(Action::Sync).await?;
+    let entries = match client
+        .send(Action::GetEntries {
+            query: Some("Keep Me".to_string()),
+            entry_type: None,
+            only_pinned: false,
+        })
+        .await?
+    {
+        Response::Entries { entries } => entries,
+        other => anyhow::bail!("Expected entries, got: {other:?}"),
+    };
+    assert_eq!(
+        entries.iter().filter(|e| e.name == "Keep Me").count(),
+        1,
+        "a rejected --replace must leave the original entry in place"
+    );
+
+    let res = client
+        .send(Action::GetEntry {
+            id: entries[0].id.clone(),
+            password: None,
+        })
+        .await?;
+    let Response::Entry { entry } = res else {
+        anyhow::bail!("Expected entry, got: {res:?}");
+    };
+    assert_eq!(
+        entry.notes.expect("notes should be set").expose(),
+        "original",
+        "a rejected --replace must not modify the original entry"
+    );
+
+    Ok(())
+}
+
 #[tokio::test]
 async fn test_add_note_from_stdin_utf8() -> Result<()> {
     let env = setup_env().await?;

@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod ops;
+mod server_error;
 pub mod vault;
 
 use crate::error::{Error, Result};
@@ -101,18 +102,20 @@ impl Client {
     /// Every non-2xx API response must go through here — the "no silent
     /// failures" invariant: operators must see failed server calls in the
     /// journal. Server error bodies are diagnostic messages, never secrets.
+    ///
+    /// The body is also summarized into the error the client sees, so a
+    /// validation failure ("Notes exceeds ... 10000 characters") is not
+    /// flattened to a bare "400".
     pub(crate) async fn request_failed(method: &str, res: reqwest::Response) -> Error {
         let status = res.status().as_u16();
         let url = res.url().clone();
-        let body: String = res
-            .text()
-            .await
-            .unwrap_or_default()
-            .chars()
-            .take(300)
-            .collect();
-        log::error!("API request failed: {method} {url} -> HTTP {status}: {body}");
-        Error::RequestFailed { status }
+        let body = res.text().await.unwrap_or_default();
+        let logged: String = body.chars().take(300).collect();
+        log::error!("API request failed: {method} {url} -> HTTP {status}: {logged}");
+        Error::RequestFailed {
+            status,
+            message: server_error::summarize(&body),
+        }
     }
 }
 

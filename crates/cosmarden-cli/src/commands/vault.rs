@@ -193,15 +193,11 @@ pub async fn handle_command(
             let t = entry_type.unwrap_or(ProtocolEntryType::Login);
 
             let duplicates = find_same_name_entries(client, name, t).await?;
-            if *replace {
-                for dup in &duplicates {
-                    let res = client
-                        .send(Action::DeleteEntry { id: dup.id.clone() })
-                        .await?;
-                    handle_response(res)?;
-                    eprintln!("Replaced existing entry {} (\"{}\")", dup.id, dup.name);
-                }
-            } else {
+            // With --replace the old copies are removed *after* the new entry
+            // is stored (below). Deleting first turned any create failure —
+            // including one the server rejects, e.g. a note over its encrypted
+            // size cap — into the loss of the entry it was meant to replace.
+            if !*replace {
                 for dup in &duplicates {
                     eprintln!(
                         "Warning: a {} entry named \"{}\" already exists (id {}). Adding a new entry anyway.\n  Use --replace to replace it instead, or run: cosmarden edit {} --delete",
@@ -321,6 +317,18 @@ pub async fn handle_command(
                 _ => anyhow::bail!("Unsupported entry type for 'add'"),
             };
             handle_response(res)?;
+            if *replace {
+                // Only now is it safe to drop the old copies: the new entry is
+                // on the server, so a delete failure leaves a recoverable
+                // duplicate rather than no entry at all.
+                for dup in &duplicates {
+                    let res = client
+                        .send(Action::DeleteEntry { id: dup.id.clone() })
+                        .await?;
+                    handle_response(res)?;
+                    eprintln!("Replaced existing entry {} (\"{}\")", dup.id, dup.name);
+                }
+            }
             println!("Entry added successfully");
         }
         Commands::Edit {

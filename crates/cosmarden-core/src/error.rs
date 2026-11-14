@@ -52,8 +52,12 @@ pub enum Error {
         source: url::ParseError,
     },
 
-    #[error("request failed with status: {status}")]
-    RequestFailed { status: u16 },
+    /// `message` is the server's own explanation (Bitwarden's `message` plus
+    /// `validationErrors`, Vaultwarden's `error_description`, or the raw body
+    /// when it is not JSON). Without it a validation failure surfaces as a
+    /// bare "400" and the user cannot tell what the server rejected.
+    #[error("{}", request_failed_display(.status, .message))]
+    RequestFailed { status: u16, message: String },
 
     #[error("request unauthorized")]
     RequestUnauthorized,
@@ -103,3 +107,11 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+fn request_failed_display(status: &u16, message: &str) -> String {
+    if message.is_empty() {
+        format!("request failed with status: {status}")
+    } else {
+        format!("request failed with status: {status} ({message})")
+    }
+}

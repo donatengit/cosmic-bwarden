@@ -7,7 +7,7 @@ use zeroize::Zeroizing;
 /// True when an API error means the access token was rejected (HTTP 401) and a
 /// refresh should be attempted. The API client returns 401s in two shapes —
 /// `RequestUnauthorized` from endpoints that special-case it, and
-/// `RequestFailed { status: 401 }` from those that don't. The `Other`-variant
+/// `RequestFailed { status: 401, .. }` from those that don't. The `Other`-variant
 /// string check is kept as a safety net for wrapped/legacy error paths.
 /// (A previous version matched only `Other("…401…")`, which no API call
 /// produces — the refresh arm was unreachable and an expired access token
@@ -16,7 +16,7 @@ fn is_unauthorized(e: &cosmarden_core::error::Error) -> bool {
     use cosmarden_core::error::Error;
     match e {
         Error::RequestUnauthorized => true,
-        Error::RequestFailed { status: 401 } => true,
+        Error::RequestFailed { status: 401, .. } => true,
         Error::Other(msg) => msg.contains("401"),
         _ => false,
     }
@@ -248,7 +248,10 @@ mod tests {
     #[test]
     fn real_api_401_shapes_trigger_refresh() {
         assert!(is_unauthorized(&Error::RequestUnauthorized));
-        assert!(is_unauthorized(&Error::RequestFailed { status: 401 }));
+        assert!(is_unauthorized(&Error::RequestFailed {
+            status: 401,
+            message: String::new()
+        }));
     }
 
     #[test]
@@ -283,8 +286,14 @@ mod tests {
 
     #[test]
     fn non_auth_errors_do_not_trigger_refresh() {
-        assert!(!is_unauthorized(&Error::RequestFailed { status: 500 }));
-        assert!(!is_unauthorized(&Error::RequestFailed { status: 403 }));
+        assert!(!is_unauthorized(&Error::RequestFailed {
+            status: 500,
+            message: String::new()
+        }));
+        assert!(!is_unauthorized(&Error::RequestFailed {
+            status: 403,
+            message: String::new()
+        }));
         assert!(!is_unauthorized(&Error::Other("connection refused".into())));
     }
 }
