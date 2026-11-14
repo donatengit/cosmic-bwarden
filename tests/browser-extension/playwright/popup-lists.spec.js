@@ -43,7 +43,7 @@ test.describe('Extension Popup — domain-based filtering', () => {
         },
         tabs: {
           query: async () => [{ id: 1, url: 'https://example.com/login' }],
-          sendMessage: async () => {},
+          sendMessage: async () => ({ filled: 2 }),
           create: async () => {}
         }
       };
@@ -106,7 +106,7 @@ test.describe('Extension Popup — favourites', () => {
         },
         tabs: {
           query: async () => [{ id: 1, url: '${tabUrl}' }],
-          sendMessage: async () => {},
+          sendMessage: async () => ({ filled: 2 }),
           create: async () => {}
         }
       };
@@ -189,6 +189,9 @@ test.describe('Extension Popup — click-to-fill on a matching domain', () => {
     const filled = await page.evaluate(() => window._sentToTab.find(m => m.msg.type === 'FILL_FORM'));
     expect(filled.msg.username).toBe('testuser');
     expect(filled.msg.password).toBe('testpassword');
+    // The popup's own list is the agent's domain match, so the tab's host is
+    // what the content script's per-frame guard must accept.
+    expect(filled.msg.entryHosts).toContain('example.com');
 
     // ...and no new tab may be opened.
     expect((await page.evaluate(() => window._tabsCreated || [])).length).toBe(0);
@@ -196,6 +199,117 @@ test.describe('Extension Popup — click-to-fill on a matching domain', () => {
     // The full entry (with the password) is fetched via GetEntry.
     const msgs = await page.evaluate(() => window._sentMessages);
     expect(msgs.some(m => m && m.GetEntry)).toBe(true);
+
+    // The content script answered with a written-field count, so the popup
+    // closes; nothing is reported as failed.
+    expect(await page.evaluate(() => window._closed)).toBe(true);
+  });
+
+  test('fills a domain-matched entry that has no stored URIs (agent matched its name)', async ({ page }) => {
+    // Legacy entries created without URIs: the agent still lists them for the
+    // host their name spells. The fill gate must not refuse what the list
+    // offered, and the content script needs the tab host as an allowed host.
+    await page.addInitScript(buildMock({ tabUrl: 'https://example.com/login', entryUris: [] }));
+    await page.goto(`file://${path.join(EXTENSION_PATH, 'popup/popup.html')}`);
+    await page.locator('.entry-name', { hasText: 'Test Login' }).click();
+
+    await page.waitForFunction(
+      () => window._sentToTab && window._sentToTab.some(m => m.msg.type === 'FILL_FORM'),
+      null, { timeout: 5000 }
+    );
+    const filled = await page.evaluate(() => window._sentToTab.find(m => m.msg.type === 'FILL_FORM'));
+    expect(filled.msg.entryHosts).toEqual(['example.com']);
+    expect(await page.evaluate(() => window._closed)).toBe(true);
+  });
+
+  test('does not fill a search result whose stored URI is for another site', async ({ page }) => {
+    // A search result was not presented as "belongs to this site", and the
+    // agent's domain query agrees, so the strict stored-URI gate still applies
+    // even on an explicit Fill click.
+    await page.addInitScript(buildMock({
+      tabUrl: 'https://example.com/login',
+      entryUris: [{ uri: 'https://other.com' }],
+      domainEntries: [],
+    }));
+    await page.goto(`file://${path.join(EXTENSION_PATH, 'popup/popup.html')}`);
+    await page.locator('#search').fill('Test');
+    // Wait for the debounced search to reach the agent; the row was already
+    // rendered from the domain list, so visibility alone does not prove the
+    // list switched to a search result.
+    await page.waitForFunction(
+      () => window._sentMessages.some(m => m && m.GetSidebarEntries && m.GetSidebarEntries.query === 'Test'),
+      null, { timeout: 5000 }
+    );
+    await page.locator('.entry-actions button', { hasText: 'Fill' }).click();
+
+    await expect(page.locator('#status')).toContainText('does not match the current site');
+    expect((await page.evaluate(() => window._sentToTab || [])).length).toBe(0);
+  });
+
+  test('fills a search result the agent matches to the current domain', async ({ page }) => {
+    // Typing in the search box must not change the answer for an entry the
+    // agent would list for this tab: the fill gate asks the agent, not the
+    // current list mode. The entry has no stored URI, so only the agent's
+    // hostname-shaped-name match can authorize it.
+    const entry = { id: '1', name: 'example.com', username: 'testuser', entry_type: 'Login', is_pinned: false };
+    await page.addInitScript(buildMock({
+      tabUrl: 'https://example.com/login',
+      entriesForQuery: [entry],
+      domainEntries: [entry],
+      entryUris: [],
+    }));
+    await page.goto(`file://${path.join(EXTENSION_PATH, 'popup/popup.html')}`);
+    await page.locator('#search').fill('example');
+    await page.waitForFunction(
+      () => window._sentMessages.some(m => m && m.GetSidebarEntries && m.GetSidebarEntries.query === 'example'),
+      null, { timeout: 5000 }
+    );
+    await page.locator('.entry-actions button', { hasText: 'Fill' }).click();
+
+    await page.waitForFunction(
+      () => window._sentToTab && window._sentToTab.some(m => m.msg.type === 'FILL_FORM'),
+      null, { timeout: 5000 }
+    );
+    const filled = await page.evaluate(() => window._sentToTab.find(m => m.msg.type === 'FILL_FORM'));
+    expect(filled.msg.entryHosts).toEqual(['example.com']);
+    expect(await page.evaluate(() => window._closed)).toBe(true);
+  });
+
+  test('tells the user to reload when the page has no content script', async ({ page }) => {
+    // A page loaded before the extension was installed or reloaded has no
+    // content script at all; a heuristic miss does not get better on reload.
+    await page.addInitScript(buildMock({ tabUrl: 'https://example.com/login', scriptPresent: false }));
+    await page.goto(`file://${path.join(EXTENSION_PATH, 'popup/popup.html')}`);
+    await page.locator('.entry-name', { hasText: 'Test Login' }).click();
+
+    await expect(page.locator('#status')).toContainText('Reload it and try again');
+    expect(await page.evaluate(() => window._closed)).toBeFalsy();
+  });
+
+  test('reports a no-op fill instead of closing as if it worked', async ({ page }) => {
+    // No frame wrote anything (host guard refused, no usable field, or the
+    // page outlived an extension reload), so no frame answered.
+    await page.addInitScript(buildMock({ tabUrl: 'https://example.com/login', fillResult: null }));
+    await page.goto(`file://${path.join(EXTENSION_PATH, 'popup/popup.html')}`);
+    await page.locator('.entry-name', { hasText: 'Test Login' }).click();
+
+    await expect(page.locator('#status')).toContainText('No fillable fields found');
+    expect(await page.evaluate(() => window._closed)).toBeFalsy();
+  });
+
+  test('explains a master-password reprompt instead of doing nothing', async ({ page }) => {
+    // The agent answers a reprompt-gated entry with reprompt_required; the
+    // popup has no field to ask in, so the click must not be silent.
+    await page.addInitScript(buildMock({
+      tabUrl: 'https://example.com/login',
+      getEntryResponse: { Error: { message: 'reprompt_required' } },
+    }));
+    await page.goto(`file://${path.join(EXTENSION_PATH, 'popup/popup.html')}`);
+    await page.locator('.entry-name', { hasText: 'Test Login' }).click();
+
+    await expect(page.locator('#status')).toContainText('master-password');
+    expect(await page.evaluate(() => window._closed)).toBeFalsy();
+    expect((await page.evaluate(() => window._sentToTab || [])).length).toBe(0);
   });
 
   test('clicking a non-Login entry row on a matching domain still opens the detail view', async ({ page }) => {

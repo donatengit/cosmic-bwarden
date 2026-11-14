@@ -36,12 +36,19 @@ const DOMAIN_ENTRIES = [
   { id: '1', name: 'Test Login', username: 'testuser', entry_type: 'Login', is_pinned: false }
 ];
 
-export function buildMock({ isLocked = false, tabUrl = null, entriesForQuery = null, tpmStatus = null, unlockPinResult = null, entryMetaUri = null, entryMetaName = null } = {}) {
+export function buildMock({ isLocked = false, tabUrl = null, entriesForQuery = null, domainEntries = null, tpmStatus = null, unlockPinResult = null, entryMetaUri = null, entryMetaName = null, entryUris = null, getEntryResponse = null, fillResult = { filled: 2 }, scriptPresent = true } = {}) {
   const entries = JSON.stringify(entriesForQuery ?? ALL_ENTRIES);
+  // The agent's domain query has its own match rules (PSL eTLD+1, name
+  // fallback), so a test can model "the list shows it but the fill gate would
+  // not" — and the reverse — by answering that query separately.
+  const domainMatches = JSON.stringify(domainEntries ?? entriesForQuery ?? ALL_ENTRIES);
   const tpm = JSON.stringify(tpmStatus ?? { available: false, configured: false, server_credentials: false });
   const entryMeta = JSON.parse(JSON.stringify(MOCK_ENTRY_META));
   entryMeta.data.Login.uris = entryMetaUri ? [{ uri: entryMetaUri }] : [];
   if (entryMetaName) entryMeta.name = entryMetaName;
+  const entryFull = JSON.parse(JSON.stringify(MOCK_ENTRY_FULL));
+  if (entryUris !== null) entryFull.data.Login.uris = entryUris;
+  const entryResponse = JSON.stringify(getEntryResponse ?? { Entry: { entry: entryFull } });
   return `
     window._sentMessages = [];
     window._locked = ${isLocked};
@@ -70,11 +77,11 @@ export function buildMock({ isLocked = false, tabUrl = null, entriesForQuery = n
             return result;
           }
           if (message && message.GetSidebarEntries)
-            return { SidebarEntries: { entries: ${entries} } };
+            return { SidebarEntries: { entries: message.GetSidebarEntries.domain ? ${domainMatches} : ${entries} } };
           if (message && message.GetEntryMeta)
             return { EntryMeta: { entry: ${JSON.stringify(entryMeta)}, filled_secrets: ${JSON.stringify(MOCK_ENTRY_FILLED_SECRETS)} } };
           if (message && message.GetEntry)
-            return { Entry: { entry: ${JSON.stringify(MOCK_ENTRY_FULL)} } };
+            return ${entryResponse};
           if (message && message.GetPassword)
             return { Password: { password: 'testpassword' } };
           // Generator: behaviour is switched per test through sessionStorage
@@ -134,6 +141,11 @@ export function buildMock({ isLocked = false, tabUrl = null, entriesForQuery = n
         }],
         sendMessage: async (tabId, msg) => {
           window._sentToTab = (window._sentToTab || []).concat([{ tabId, msg }]);
+          if (msg && msg.type === 'PING') return ${scriptPresent ? '{ present: true }' : 'undefined'};
+          // The content script answers with the number of fields written. A
+          // frame that wrote nothing does not answer, which Firefox surfaces as
+          // a resolved undefined; fillResult: null models that.
+          if (msg && msg.type === 'FILL_FORM') return ${JSON.stringify(fillResult)};
         },
         create: async (opts) => { window._tabsCreated = (window._tabsCreated || []).concat([opts]); }
       },

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-// Unit tests for the shared form heuristics used by fill and submit capture.
+// Unit tests for the username heuristics shared by fill and submit capture.
+// Password-target detection lives in content-password.test.js (the two files
+// keep each test module within the project's size limit).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
@@ -17,8 +19,8 @@ const source = readFileSync(
 // local — load through new Function and return the helpers instead.
 // content-dom.js must be in scope: the heuristics call its visibility and
 // shadow-traversal helpers.
-const { findUsernameInput, findUsernameOnlyInput, findPasswordInput, findSubmittedCredentials } = new Function(
-    `${domSource}\n${source}\nreturn { findUsernameInput, findUsernameOnlyInput, findPasswordInput, findSubmittedCredentials };`
+const { findUsernameInput, findUsernameOnlyInput } = new Function(
+    `${domSource}\n${source}\nreturn { findUsernameInput, findUsernameOnlyInput };`
 )();
 
 function form(html) {
@@ -161,6 +163,17 @@ describe('findUsernameInput', () => {
         `;
         expect(findUsernameInput(document.getElementById('f')).id).toBe('real');
     });
+
+    // A password field a show/hide toggle rewrote to type="text" is a text
+    // input too. Left in the candidate pool, `user[password]` scores on the
+    // `user` root and would be filled with the username after the password.
+    it('does not treat a toggled password field as the username', () => {
+        const f = form(`
+            <input type="text" id="uid">
+            <input type="text" name="user[password]" id="password">
+        `);
+        expect(findUsernameInput(f).id).toBe('uid');
+    });
 });
 
 describe('findUsernameOnlyInput', () => {
@@ -262,193 +275,10 @@ describe('findUsernameOnlyInput', () => {
         shadowForm(`<input type="email" name="identifier" autocomplete="username">`);
         expect(findUsernameOnlyInput().name).toBe('identifier');
     });
-});
 
-describe('findPasswordInput', () => {
-    it('prefers an explicit current-password field', () => {
-        const f = form(`
-            <input type="password" name="new" autocomplete="new-password">
-            <input type="password" name="current" autocomplete="current-password">
-        `);
-        expect(findPasswordInput(f).name).toBe('current');
-    });
-
-    it('skips a confirmation field when a plain password field exists', () => {
-        const f = form(`
-            <input type="password" name="password">
-            <input type="password" name="confirmpassword">
-        `);
-        expect(findPasswordInput(f).name).toBe('password');
-    });
-
-    it('falls back to the first field when every field is new or confirmation', () => {
-        const f = form(`
-            <input type="password" name="new">
-            <input type="password" name="confirm">
-        `);
-        expect(findPasswordInput(f).name).toBe('new');
-    });
-
-    it('returns null when the form has no password fields', () => {
-        const f = form(`<input type="text" name="username">`);
-        expect(findPasswordInput(f)).toBeNull();
-    });
-
-    it.each(['pin', 'verification-code'])('refuses to fill a %s field', (name) => {
-        const f = form(`<input type="password" name="${name}" required>`);
-        expect(findPasswordInput(f)).toBeNull();
-    });
-
-    it('refuses a field explicitly marked one-time-code', () => {
-        const f = form(`<input type="password" name="p" autocomplete="one-time-code">`);
-        expect(findPasswordInput(f)).toBeNull();
-    });
-
-    it('refuses a hidden password field', () => {
-        const f = form(`<input type="password" name="password" style="display: none">`);
-        expect(findPasswordInput(f)).toBeNull();
-    });
-
-    it('refuses a password field hidden by an ancestor wrapper', () => {
-        document.body.innerHTML = `
-            <div style="display: none">
-                <form id="f"><input type="password" name="password"></form>
-            </div>
-        `;
-        expect(findPasswordInput(document.getElementById('f'))).toBeNull();
-    });
-
-    it('picks the real password when an OTP field shares the form', () => {
-        const f = form(`
-            <input type="password" name="verification-code" autocomplete="one-time-code">
-            <input type="password" name="password">
-        `);
-        expect(findPasswordInput(f).name).toBe('password');
-    });
-
-    it('accepts a single input as its own scope', () => {
-        document.body.innerHTML = `<input id="p" type="password" name="password">`;
-        const input = document.getElementById('p');
-        expect(findPasswordInput(input)).toBe(input);
-    });
-
-    // Sites that mask a text field, or swap `type` for a "show password"
-    // toggle, still mark it through autocomplete.
-    it('accepts a text field marked autocomplete="current-password"', () => {
-        const f = form(`
-            <input type="text" name="email" autocomplete="username">
-            <input type="text" name="pass" autocomplete="current-password">
-        `);
-        expect(findPasswordInput(f).name).toBe('pass');
-    });
-
-    it('accepts a text field marked autocomplete="new-password"', () => {
-        const f = form(`<input type="text" name="newpass" autocomplete="new-password">`);
-        expect(findPasswordInput(f).name).toBe('newpass');
-    });
-
-    it('finds a password field inside an open shadow root', () => {
-        const { form: f } = shadowForm(`<input type="password" name="password">`);
-        expect(findPasswordInput(f).name).toBe('password');
-    });
-
-    it('finds a password field associated through the form attribute', () => {
-        document.body.innerHTML = `
-            <form id="f"><input type="password" name="password" form="g"></form>
-            <form id="g"></form>
-        `;
-        expect(findPasswordInput(document.getElementById('g')).name).toBe('password');
+    it('does not treat a toggled password field as a username-only field', () => {
+        form(`<input type="text" name="user[password]" id="password">`);
+        expect(findUsernameOnlyInput()).toBeNull();
     });
 });
 
-describe('findSubmittedCredentials', () => {
-    it('captures username and password from a plain login form', () => {
-        const f = form(`
-            <input type="text" name="username" value="alice">
-            <input type="password" name="password" value="secret1">
-        `);
-        expect(findSubmittedCredentials(f)).toEqual({ username: 'alice', password: 'secret1' });
-    });
-
-    it('trims whitespace around the username', () => {
-        const f = form(`
-            <input type="text" name="username" value="  alice  ">
-            <input type="password" name="password" value="secret1">
-        `);
-        expect(findSubmittedCredentials(f).username).toBe('alice');
-    });
-
-    it('picks the last non-empty password (registration confirm field)', () => {
-        const f = form(`
-            <input type="email" name="email" value="alice@example.com">
-            <input type="password" name="new-password" value="chosen-pw">
-            <input type="password" name="confirm-password" value="chosen-pw">
-        `);
-        expect(findSubmittedCredentials(f)).toEqual({
-            username: 'alice@example.com',
-            password: 'chosen-pw',
-        });
-    });
-
-    it('picks the new password on a change-password form, not the current one', () => {
-        const f = form(`
-            <input type="text" name="username" value="alice">
-            <input type="password" name="current" value="old-pw">
-            <input type="password" name="new" value="new-pw">
-            <input type="password" name="confirm" value="new-pw">
-        `);
-        expect(findSubmittedCredentials(f).password).toBe('new-pw');
-    });
-
-    it('skips empty password inputs when picking the last one', () => {
-        const f = form(`
-            <input type="text" name="username" value="alice">
-            <input type="password" name="password" value="secret1">
-            <input type="password" name="unused" value="">
-        `);
-        expect(findSubmittedCredentials(f).password).toBe('secret1');
-    });
-
-    it('returns empty strings when the form is empty', () => {
-        const f = form(`<input type="password" name="password" value="">`);
-        expect(findSubmittedCredentials(f)).toEqual({ username: '', password: '' });
-    });
-
-    it('reports no password when the only password field is a PIN', () => {
-        const f = form(`
-            <input type="text" name="username" value="alice">
-            <input type="password" name="pin" value="1234">
-        `);
-        expect(findSubmittedCredentials(f)).toEqual({ username: 'alice', password: '' });
-    });
-
-    it('captures the real password when an OTP field is also present', () => {
-        const f = form(`
-            <input type="text" name="username" value="alice">
-            <input type="password" name="password" value="secret1">
-            <input type="password" name="verification-code" value="123456">
-        `);
-        expect(findSubmittedCredentials(f).password).toBe('secret1');
-    });
-
-    it('captures a text field marked autocomplete="current-password"', () => {
-        const f = form(`
-            <input type="email" name="email" value="alice@example.com">
-            <input type="text" name="pass" autocomplete="current-password" value="secret1">
-        `);
-        expect(findSubmittedCredentials(f)).toEqual({
-            username: 'alice@example.com',
-            password: 'secret1',
-        });
-    });
-
-    it('captures credentials from a shadow-root login widget with no form', () => {
-        document.body.innerHTML = '<div id="host"></div>';
-        const root = document.getElementById('host').attachShadow({ mode: 'open' });
-        root.innerHTML = `
-            <input type="text" name="username" value="alice">
-            <input type="password" name="password" value="secret1">
-        `;
-        expect(findSubmittedCredentials(root)).toEqual({ username: 'alice', password: 'secret1' });
-    });
-});

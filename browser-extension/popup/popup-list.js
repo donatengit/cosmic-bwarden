@@ -31,7 +31,7 @@ function renderEntries(entries, caption = null) {
         // open, so fall back to detail.
         div.onclick = () => {
             if (entry.entry_type === 'Login') {
-                if (listIsDomainMatch) fillEntry(entry.id);
+                if (listIsDomainMatch) fillEntry(entry.id, { fromDomainList: true });
                 else openEntrySite(entry.id);
             } else {
                 showDetail(entry.id);
@@ -56,7 +56,10 @@ function renderEntries(entries, caption = null) {
             fillBtn.textContent = 'Fill';
             fillBtn.className = 'btn btn-sm';
             fillBtn.title = 'Autofill';
-            fillBtn.onclick = e => { e.stopPropagation(); fillEntry(entry.id); };
+            fillBtn.onclick = e => {
+                e.stopPropagation();
+                fillEntry(entry.id, { fromDomainList: listIsDomainMatch });
+            };
             actions.append(fillBtn, makeCopyDropdownBtn(entry));
         }
 

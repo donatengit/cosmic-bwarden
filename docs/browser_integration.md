@@ -127,32 +127,68 @@ This runs `tools/register_browser_host.py`, which:
 
 ## Autofill (fill)
 
-`popup/popup-fill.js` fetches the full entry, checks the active tab against the
-entry's URIs, and sends `FILL_FORM` carrying the entry's hosts:
+`popup/popup-fill.js` fetches the full entry, decides whether the active tab is
+one of the entry's sites, and sends `FILL_FORM` carrying the hosts a frame may
+receive the password on:
 
 ```
-popup-fill.js: GetEntry → entryMatchesTab(entry, tab.url)
+popup-fill.js: GetEntry → entryMatchesTab / domain-matched list
       ▼
 tabs.sendMessage(FILL_FORM{username, password, entryHosts})
       ▼
 content.js in every frame: hostMatchesAny(location.hostname, entryHosts) → fillForm
+                                                              → answers {filled: n} if n > 0
+      ▼
+popup-fill.js: no answer / filled === 0 → status line, popup stays open
 ```
 
 Properties that matter, each pinned by a unit or E2E test:
 
+- **The domain-matched list is authoritative.** The popup does not re-derive
+  "does this entry belong to this tab" for rows that came from
+  `GetSidebarEntries {domain}`: the agent's match already covers the PSL eTLD+1
+  rule and legacy entries whose hostname-shaped name is their only site anchor,
+  neither of which a stored URI spells out. Re-deriving it with the popup's
+  local matcher produced a list that offered a fill the gate then refused. On
+  fill, the tab's host is added to `entryHosts` for those rows, normalized the
+  way the agent normalizes hosts (lowercase, no leading `www.`). Keeping `www.`
+  made a name-only entry matched as `example.com` miss a login iframe on
+  `login.example.com`; a name-only entry also contributes its hostname-shaped
+  name as an anchor.
+- **A search or favourites row gets the same answer from the agent.** The
+  current list mode must not change the fill decision: typing one character in
+  the search box used to drop the row back to the popup's stricter local check
+  and turn a working fill into "does not match the current site". `fillEntry`
+  asks `GetSidebarEntries {domain}` for that row's id when it was not part of
+  the domain list, so the PSL eTLD+1 and name fallbacks still apply. Only when
+  the agent says no (or is unreachable) is the stored-URI gate used, and it
+  keeps skipping URIs the entry marks `Never` (`UriMatchType::Never` is `5` on
+  the wire; the agent skips them when it builds the entry's hosts). A free-text
+  entry name still cannot authorize a fill the user reached through a search.
 - **Every frame runs the content script** (`content_scripts[0].all_frames`), so a
   login form inside an iframe is reachable. The message is broadcast, and each
   frame matches its *own* host against the entry's hosts. The guard is
-  deliberately not the tab's host: a cross-origin auth iframe
+  deliberately not just the tab's host: a cross-origin auth iframe
   (`login.example.com` inside `example.com`) must be fillable, while an ad
   iframe on the same page must not be. A frame whose host cannot be named
   (`file://`, `about:blank`, a sandboxed frame) matches only an entry that has
   no host either. The broadcast reaches every frame's isolated world — the
   payload is not readable by page scripts — but only a matching frame writes
   it into the DOM.
-- **`popup-fill.js` awaits the send.** No frame answering (a tab opened before
-  the extension was installed or reloaded) now shows "Failed to fill form."
-  instead of closing the popup as if the fill had worked.
+- **Only a frame that wrote something answers, and the popup closes only on
+  that answer.** `tabs.sendMessage` resolves with the first response, so a
+  "0 fields written" answer from an unrelated frame (an ad iframe on the same
+  host, a widget that matched nothing) would hide a successful fill in the frame
+  that has the form. Before filling, the popup sends a `PING`: no answer means
+  no content script (the page predates an extension reload) and says to reload
+  the page; a `PING` answer with no fill answer means the page was reachable but
+  had no usable field (host-guard refusal, no field matched) and says "No
+  fillable fields found on this page."
+- **A reprompt-gated entry is reported, not silently ignored.** `GetEntry`
+  answers `reprompt_required`, and a popup has no field to ask the master
+  password in, so Fill says to use the Cosmarden app. Other `GetEntry` errors
+  carry the agent's message. Ignoring the error object used to leave a button
+  that did nothing at all.
 - **Open shadow roots are traversed** (`content-dom.js::collectElements`) by
   fill and submit capture. A login widget inside a web
   component has no form in the document tree, so `content.js` scopes the
@@ -175,6 +211,26 @@ Properties that matter, each pinned by a unit or E2E test:
 - **A text field marked `autocomplete="current-password"` or `"new-password"`
   is a password field**, for both fill and submit capture: custom masked
   widgets, and "show password" toggles that swap `type`.
+- **A text field named like a password is a password field too** (the name/id
+  must end in `password`/`passwd`/`passphrase`/`pwd`/`pass`/`pw`, optionally
+  with a number, or be followed only by generic words such as `field`). The
+  common show/hide control rewrites a real password input to `type="text"` and
+  many sites set no `autocomplete`, which left the field undiscoverable and the
+  fill silently username-only. Each source is checked on its own, not as one
+  concatenated token list: `name="password" autocomplete="off"` must not lose to
+  a trailing `off`, and `aria-describedby` is an element id, not a name. It is
+  read only for purpose words when excluding a target, so a one-time-code box
+  described as `oneTimeCodeDescription` is still refused while a real password
+  field described by `password-hint` or `password-error-message` is not. In a
+  placeholder or aria-label the password word must be at one end ("Enter
+  password", "Login password", "Password (required)") and the hint must not
+  name another field or negate the word ("Email or username — not your
+  password"), nor be a hint box. An explicit Fill click does **not** make every
+  visible text box a target: on a multi-step login the only text box is the
+  identifier, so the name match stays narrow (`password_reset_email` is not a
+  password), and the exclusions for PIN/OTP/card fields still apply. A
+  `type="password"` confirmation does not outrank the account field just
+  because a toggle stripped the account field's type.
 - **Fields associated through the `form` attribute are included** via
   `form.elements`. They are not descendants of the form, so a subtree query
   missed them and the password was filled without the username.

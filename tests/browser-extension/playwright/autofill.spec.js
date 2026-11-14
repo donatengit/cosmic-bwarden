@@ -281,4 +281,178 @@ test.describe('Autofill Content Script', () => {
     expect(await page.$eval('#pass-field', el => el.value)).toBe('readonly-pass');
     expect(await page.$eval('#user-field', el => el.value)).toBe('readonly-user');
   });
+
+  test('fills a password field a show/hide toggle rewrote to type="text"', async ({ page }) => {
+    // The reported login page carries no autocomplete on the password input
+    // and ships an eye control that swaps its type to text. Once swapped,
+    // `type` and `autocomplete` say nothing; the name/id must still identify
+    // the field, or the fill quietly degrades to username-only.
+    await page.setContent(`
+      <form id="new_user" action="/auth/sign_in">
+        <input type="text" autocomplete="email" name="user[login]" id="user_login">
+        <div class="password-group">
+          <input type="text" placeholder="Password" name="user[password]" id="password">
+          <button class="password-toggle" type="button">Show/hide password</button>
+        </div>
+        <input type="submit" value="Log in">
+      </form>
+    `);
+
+    const contentScript =
+      fs.readFileSync(path.join(EXTENSION_PATH, 'host-match.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content-dom.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content-heuristics.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content.js'), 'utf8');
+
+    await page.evaluate((script) => {
+      window.browser = {
+        runtime: {
+          onMessage: {
+            addListener: (listener) => { window._contentScriptListener = listener; }
+          }
+        }
+      };
+      eval(script);
+    }, contentScript);
+
+    await page.evaluate(() => {
+      window._contentScriptListener({
+        type: 'FILL_FORM',
+        username: 'toggled-user',
+        password: 'toggled-pass',
+        entryHosts: [],
+      });
+    });
+
+    expect(await page.$eval('#user_login', el => el.value)).toBe('toggled-user');
+    expect(await page.$eval('#password', el => el.value)).toBe('toggled-pass');
+  });
+
+  test('fills a password field whose help text id contains an excluded word', async ({ page }) => {
+    // aria-describedby is an id reference, not a name: "password-hint" must not
+    // make the field look like a PIN/OTP box and leave the password unfilled.
+    await page.setContent(`
+      <form>
+        <input type="text" name="username" id="user-field">
+        <input type="password" name="password" id="pass-field"
+               aria-describedby="password-hint">
+        <span id="password-hint">At least 8 characters</span>
+      </form>
+    `);
+
+    const contentScript =
+      fs.readFileSync(path.join(EXTENSION_PATH, 'host-match.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content-dom.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content-heuristics.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content.js'), 'utf8');
+
+    await page.evaluate((script) => {
+      window.browser = {
+        runtime: {
+          onMessage: {
+            addListener: (listener) => { window._contentScriptListener = listener; }
+          }
+        }
+      };
+      eval(script);
+    }, contentScript);
+
+    await page.evaluate(() => {
+      window._contentScriptListener({
+        type: 'FILL_FORM',
+        username: 'hint-user',
+        password: 'hint-pass',
+        entryHosts: [],
+      });
+    });
+
+    expect(await page.$eval('#user-field', el => el.value)).toBe('hint-user');
+    expect(await page.$eval('#pass-field', el => el.value)).toBe('hint-pass');
+  });
+
+  test('answers FILL_FORM with the number of fields written', async ({ page }) => {
+    await page.setContent(`
+      <form>
+        <input type="text" name="username" id="user-field">
+        <input type="password" name="password" id="pass-field">
+      </form>
+    `);
+
+    const contentScript =
+      fs.readFileSync(path.join(EXTENSION_PATH, 'host-match.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content-dom.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content-heuristics.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content.js'), 'utf8');
+
+    await page.evaluate((script) => {
+      window.browser = {
+        runtime: {
+          onMessage: {
+            addListener: (listener) => { window._contentScriptListener = listener; }
+          }
+        }
+      };
+      eval(script);
+    }, contentScript);
+
+    const answer = await page.evaluate(() => new Promise((resolve) => {
+      window._contentScriptListener(
+        { type: 'FILL_FORM', username: 'ack-user', password: 'ack-pass', entryHosts: [] },
+        {},
+        resolve,
+      );
+    }));
+    expect(answer).toEqual({ filled: 2 });
+  });
+
+  test('does not answer FILL_FORM when it wrote nothing', async ({ page }) => {
+    // The popup treats an answered message as a successful fill, so a frame
+    // that matched the host but had no usable field must stay silent rather
+    // than let a "0 fields" answer hide a successful fill in another frame.
+    await page.setContent(`
+      <form>
+        <input type="text" name="site-search" placeholder="Search">
+      </form>
+    `);
+
+    const contentScript =
+      fs.readFileSync(path.join(EXTENSION_PATH, 'host-match.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content-dom.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content-heuristics.js'), 'utf8') +
+      '\n' +
+      fs.readFileSync(path.join(EXTENSION_PATH, 'content.js'), 'utf8');
+
+    await page.evaluate((script) => {
+      window.browser = {
+        runtime: {
+          onMessage: {
+            addListener: (listener) => { window._contentScriptListener = listener; }
+          }
+        }
+      };
+      eval(script);
+    }, contentScript);
+
+    const answered = await page.evaluate(() => {
+      let called = false;
+      window._contentScriptListener(
+        { type: 'FILL_FORM', username: 'ack-user', password: 'ack-pass', entryHosts: [] },
+        {},
+        () => { called = true; },
+      );
+      return called;
+    });
+    expect(answered).toBe(false);
+  });
 });

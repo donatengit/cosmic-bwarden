@@ -16,9 +16,9 @@ const { hostMatches, hostMatchesAny } = new Function(
 // popup-fill.js is loaded with the shared matcher in scope, the way
 // popup.html loads it after host-match.js.
 const fillSource = readFileSync(path.join(dir, 'popup', 'popup-fill.js'), 'utf8');
-const { entryMatchesTab } = new Function(
+const { entryMatchesTab, fillHosts } = new Function(
     'browser', 'showStatus',
-    `${hostSource}\n${fillSource}\nreturn { entryMatchesTab };`
+    `${hostSource}\n${fillSource}\nreturn { entryMatchesTab, fillHosts };`
 )({}, () => {});
 
 describe('hostMatches', () => {
@@ -91,5 +91,51 @@ describe('entryMatchesTab', () => {
 
     it('refuses a login with no URIs', () => {
         expect(entryMatchesTab(login([]), 'https://example.com/')).toBe(false);
+    });
+
+    it('ignores a URI the entry marks Never', () => {
+        // UriMatchType::Never is 5 on the wire. The agent skips it when it
+        // builds the entry's hosts, so it must not authorize a fill either.
+        expect(entryMatchesTab(login([{ uri: 'https://example.com', match_type: 5 }]),
+            'https://example.com/login')).toBe(false);
+    });
+});
+
+describe('fillHosts', () => {
+    const entry = (uris, name = 'Test Login') => ({ name, data: { Login: { username: 'alice', uris } } });
+
+    it('returns the stored URI hosts, without a leading www.', () => {
+        expect(fillHosts(entry([{ uri: 'https://www.example.com/login' }]), 'example.com', false))
+            .toEqual(['example.com']);
+    });
+
+    it('skips Never URIs', () => {
+        expect(fillHosts(entry([
+            { uri: 'https://example.com', match_type: 5 },
+            { uri: 'https://login.example.com' },
+        ]), 'example.com', false)).toEqual(['login.example.com']);
+    });
+
+    it('adds the tab host for an agent-matched entry', () => {
+        // The agent may have matched the entry through the PSL eTLD+1 rule,
+        // which no stored URI host spells out.
+        expect(fillHosts(entry([{ uri: 'https://example.com' }]), 'login.example.com', true))
+            .toEqual(['example.com', 'login.example.com']);
+    });
+
+    it('adds the entry name as a site anchor when there are no stored hosts', () => {
+        // Legacy entries are matched through a hostname-shaped name. Without
+        // this anchor, a tab at www.example.com would not cover a login iframe
+        // on login.example.com — the two are siblings, not parent/child.
+        expect(fillHosts(entry([], 'example.com'), 'www.example.com', true))
+            .toEqual(['example.com']);
+        expect(fillHosts(entry([], 'example.com'), 'app.example.com', true))
+            .toEqual(['app.example.com', 'example.com']);
+    });
+
+    it('does not add the tab host for a search or favourites row', () => {
+        // Reached through search, a name-only entry must not be able to write
+        // the password into the current site.
+        expect(fillHosts(entry([], 'example.com'), 'example.com', false)).toEqual([]);
     });
 });
