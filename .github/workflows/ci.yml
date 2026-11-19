@@ -120,7 +120,20 @@ jobs:
       # ~15 s. The firefox-full / chrome-full projects DO install the extension
       # and drive a real agent; those stay in the nightly Rust E2E job.
       - name: Install Playwright Firefox
-        run: npx playwright install --with-deps firefox
+        # Browser download and system dependencies are installed separately so a
+        # retry after an apt failure does not download the browser again.
+        # `--with-deps` shelled out to apt-get, which is not retried and fails
+        # the job when an Ubuntu mirror answers 503 (2026-11-19: every attempt
+        # for ~3 minutes). Three spaced attempts make that outage slow rather
+        # than red.
+        run: |
+          npx playwright install firefox
+          for attempt in 1 2 3; do
+            if npx playwright install-deps firefox; then exit 0; fi
+            echo "apt dependency install failed (attempt $attempt of 3); retrying in 60s" >&2
+            sleep 60
+          done
+          exit 1
         working-directory: browser-extension
       - name: Extension E2E (mocked, headless)
         run: npm run test:e2e
@@ -194,7 +207,17 @@ jobs:
         run: npm ci
         working-directory: browser-extension
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        # Split and retried for the same reason as the Firefox step in the
+        # `extension` job: `--with-deps` drives apt-get, and one 503 from the
+        # Ubuntu mirror used to fail the whole 36-minute E2E job.
+        run: |
+          npx playwright install chromium
+          for attempt in 1 2 3; do
+            if npx playwright install-deps chromium; then exit 0; fi
+            echo "apt dependency install failed (attempt $attempt of 3); retrying in 60s" >&2
+            sleep 60
+          done
+          exit 1
         working-directory: browser-extension
       - name: Chrome extension E2E (real agent + Vaultwarden)
         run: bash tests/browser-extension/run-chrome-e2e.sh
