@@ -35,6 +35,21 @@ ignore = [
 
     # --- Linked, but no affected operation is invoked ----------------------
 
+    # RUSTSEC-2026-0186 — memmap2 0.8.0 validates neither `offset` nor `len` for
+    # `Mmap(Mut)::[unchecked_]advise_range` and `MmapMut::flush[_async]_range`,
+    # so an out-of-bounds range reaches `pointer::offset` (UB, although the
+    # pointer is never dereferenced; it goes to madvise/msync). The only 0.8.0
+    # consumer here is xkbcommon 0.7.0 (verified:
+    #   cargo tree -i memmap2@0.8.0 -e normal
+    # prints xkbcommon -> iced_winit -> libcosmic and nothing else), and it calls
+    # none of those helpers: its sole use is MmapOptions::map_copy_read_only for
+    # the compositor-supplied keymap (xkbcommon/src/xkb/mod.rs), the safe
+    # constructor with offset 0. No code in this workspace maps memory.
+    # Patched in memmap2 0.9.11, unreachable because xkbcommon 0.7 requires
+    # ^0.8. xkbcommon 0.9 arrives with the deliberate libcosmic upgrade recorded
+    # in Cargo.toml's lock-pin comment; drop this entry with that bump.
+    "RUSTSEC-2026-0186",
+
     # RUSTSEC-2026-0387 — crypto-bigint 0.5.5 constant-time failures: timing
     # leakage from subtraction, zero counting, division, Montgomery
     # multiplication, `UintRef` equality and `invert`. The fix is in 0.7.6,
@@ -57,19 +72,6 @@ ignore = [
     # ssh-agent-lib moves to it.
     "RUSTSEC-2026-0387",
 
-    # --- Build-time only (proc-macro codegen, no runtime path) ------------
-
-    # RUSTSEC-2026-0194 / RUSTSEC-2026-0195 — quick-xml quadratic parsing and
-    # unbounded namespace allocation (both DoS). Patched in >=0.41.0, pinned to
-    # 0.39.x by wayland-scanner, which we reach only through libcosmic.
-    # Reachable exclusively via `wayland-scanner (proc-macro)`: it parses the
-    # Wayland protocol XML shipped in the source tree at BUILD time. The input
-    # is a fixed local file, not attacker-controlled, and quick-xml is not
-    # linked into the runtime binary at all. Revisit on the deliberate
-    # libcosmic upgrade already on the roadmap.
-    "RUSTSEC-2026-0194",
-    "RUSTSEC-2026-0195",
-
     # --- Test harness only: not in any shipped binary ---------------------
 
     # RUSTSEC-2025-0111 — tokio-tar PAX header parsing allows file smuggling.
@@ -77,14 +79,4 @@ ignore = [
     # cosmarden-tests; the tarballs it handles are container images we
     # build in CI, not untrusted input. Absent from all shipped binaries.
     "RUSTSEC-2025-0111",
-
-    # RUSTSEC-2026-0118 (NSEC3 unbounded loop, no patch) and RUSTSEC-2026-0119
-    # (O(n^2) name compression, patched >=0.26.1 but pinned by
-    # hickory-resolver 0.25). hickory only enters the graph because
-    # testcontainers turns on reqwest's DNS feature, and Cargo unifies features
-    # across the workspace. The shipped binaries resolve DNS through the system
-    # resolver — verified:
-    #   cargo tree -p cosmarden-agent -e normal -i hickory-proto -> absent
-    "RUSTSEC-2026-0118",
-    "RUSTSEC-2026-0119",
 ]
