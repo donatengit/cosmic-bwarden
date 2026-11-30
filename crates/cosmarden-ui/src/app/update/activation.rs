@@ -6,8 +6,8 @@
 //! `activate:<id>` prefix) is to route arbitrary exec strings to named
 //! in-process actions. `classify_activation` is the pure decision table;
 //! `spawn_vault_app` and `open_link` are the spawn-based actions. Every
-//! spawn goes through `cosmic::process::spawn`'s double fork, so no child
-//! is ever left behind as an unreaped zombie of the applet.
+//! spawn goes through `cosmic_launch::process::spawn`'s double fork, so no
+//! child is ever left behind as an unreaped zombie of the applet.
 
 use crate::message::Message;
 use cosmic::app::Task;
@@ -100,13 +100,14 @@ fn open_link_command(uri: &str) -> std::process::Command {
 ///
 /// A plain `Command::spawn()` whose `Child` is dropped would leave the
 /// exited child as a zombie of the applet for the whole panel session —
-/// `cosmic::process::spawn` avoids that: the intermediate child is reaped
-/// by its own `waitpid`, and the real child is reparented to init, which
-/// reaps it on exit.
+/// `cosmic_launch::process::spawn` avoids that: the intermediate child is
+/// reaped by its own `waitpid`, and the real child is reparented to init,
+/// which reaps it on exit.
 async fn spawn_detached(cmd: std::process::Command, what: String) -> Option<u32> {
-    let pid = cosmic::process::spawn(cmd).await;
+    let pid = cosmic_launch::process::spawn(cmd).await;
     if pid.is_none() {
-        // The only signal cosmic::process::spawn gives: fork or exec failed.
+        // The only signal cosmic_launch::process::spawn gives: fork or exec
+        // failed.
         eprintln!("failed to spawn {what}");
     }
     pid

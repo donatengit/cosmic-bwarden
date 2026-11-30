@@ -33,9 +33,9 @@ pub fn open_link(uri: &str) {
 ///
 /// A `Child` that is dropped stays a zombie of this process for the rest of its
 /// life once it exits, so every spawn here hands the child to a thread that
-/// waits on it. (The libcosmic applet uses `cosmic::process::spawn`'s double
-/// fork for the same reason; that is not available without libcosmic, and a
-/// waiting thread is the smaller mechanism.)
+/// waits on it. (The libcosmic applet uses `cosmic_launch::process::spawn`'s
+/// double fork for the same reason; that is not available without libcosmic,
+/// and a waiting thread is the smaller mechanism.)
 fn spawn_detached(mut cmd: Command, what: String) -> Option<u32> {
     match cmd.spawn() {
         Ok(child) => {

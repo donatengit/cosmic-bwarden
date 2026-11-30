@@ -72,7 +72,8 @@ assets = [
 [dependencies]
 cosmarden-core = { path = "../cosmarden-core" }
 anyhow = { workspace = true }
-libcosmic = { workspace = true, features = ["applet", "applet-token", "process", "single-instance"] }
+libcosmic = { workspace = true, features = ["applet", "applet-token", "single-instance"] }
+cosmic-launch = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util"] }
 serde = { workspace = true }
 postcard = { workspace = true }
