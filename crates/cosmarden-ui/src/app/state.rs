@@ -9,12 +9,15 @@ use std::collections::{HashMap, HashSet};
 use crate::message::{Message, UnlockMode, View, WindowState};
 
 /// libcosmic's `run_single_instance`/`dbus_activation` derive a D-Bus object
-/// path directly from this by replacing `.` with `/` — each dot-separated
-/// segment must therefore only contain `[A-Za-z0-9_]` (no hyphens; D-Bus
-/// object paths reject them). A hyphenated segment here made
-/// `conn.object_server().at(path, ...)` fail and `dbus_activation::subscription`
-/// call `std::process::exit(1)`, silently killing "Open Vault Window" — see
-/// `tests` below for the regression guard.
+/// path from this by replacing `.` with `/`; the current libcosmic revision
+/// also replaces `-` with `_`. D-Bus object-path segments accept only
+/// `[A-Za-z0-9_]`, so every dot-separated segment here stays in that set: the
+/// derived path then equals the App ID exactly and does not depend on the
+/// newer sanitizer. A hyphenated segment once made
+/// `conn.object_server().at(path, ...)` fail and
+/// `dbus_activation::subscription` exit the process, silently killing "Open
+/// Vault Window"; newer libcosmic only logs that failure, which still loses
+/// the handoff. See `tests` below for the regression guard.
 pub const APP_ID: &str = "com.enikeev.cosmarden";
 
 #[cfg(test)]
@@ -35,8 +38,9 @@ mod app_id_tests {
                         .chars()
                         .all(|c| c.is_ascii_alphanumeric() || c == '_'),
                 "APP_ID segment {segment:?} is not a valid D-Bus object path \
-                 segment (only [A-Za-z0-9_] allowed) — this breaks \
-                 run_single_instance/dbus_activation for the Application-mode \
+                 segment (only [A-Za-z0-9_] allowed) — this keeps the \
+                 single-instance object path identical to the App ID for \
+                 run_single_instance/dbus_activation in the Application-mode \
                  window (\"Open Vault Window\")"
             );
         }

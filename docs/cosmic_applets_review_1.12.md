@@ -10,7 +10,8 @@ covers revisions, change history, and which of the newer libcosmic/iced
 patches matter to us.
 
 The workspace moved to the COSMIC 1.12-era libcosmic revision `be7937d5c` on
-2026-11-30. The 1.11 snapshot is
+2026-11-30 and then to the 1.12-era master tip `93eb5d71a` on 2026-12-05.
+The 1.11 snapshot is
 [`cosmic_applets_review_1.11.md`](cosmic_applets_review_1.11.md); every "our
 pin" statement there describes `430f3d48a` and the applets tag `epoch-1.11.0`,
 not the current tree.
@@ -24,8 +25,8 @@ The reference clones live under `tmp_code_examples/`, which is gitignored
 | Path | Revision | Date | Notes |
 |---|---|---|---|
 | `tmp_code_examples/cosmic_examples/cosmic-applets` | `c0fca14c85d3f0f2c32065dbc5b3c6382afe89d8` | 2026-11-24 | Tag `epoch-1.12.0`, also `master` tip. |
-| `tmp_code_examples/libcosmic` | `be7937d5c2495d002311709d0e68c3f8f845265a` | 2026-11-17 | The revision every `epoch-1.12.0` consumer tag pins. `origin/master` is `009fb9d41` (2026-11-24), one translation commit after it. |
-| `tmp_code_examples/iced` | `115018bfb53b32dd0088a4b948231f636b8f5f99` | 2026-11-10 | `pop-os/iced` at the revision libcosmic bundles at `be7937d5c`. |
+| `tmp_code_examples/libcosmic` | `93eb5d71aa748795465b2ec2e8f3f2f845c967ae` | 2026-12-03 | `origin/master`, 11 commits past the `epoch-1.12.0` tag revision `be7937d5c`. Matches `Cargo.lock`. |
+| `tmp_code_examples/iced` | `ae430f83cde2b1eb06b220503d3741447fb80508` | 2026-11-30 | `pop-os/iced` at the revision libcosmic bundles at `93eb5d71a`; 3 commits past `115018bfb`. |
 | `tmp_code_examples/cosmic_examples/cosmic-panel` | `7e3dc12e50d80181b8f935a33e5896e3a76ec096` | 2026-11-24 | Tag `epoch-1.12.0`. Crate versions 1.12.0. |
 | `tmp_code_examples/cosmic_examples/cosmic-settings` | `33991c179a75e736b43488c6fc67af7604b5a3fa` | 2026-11-24 | Tag `epoch-1.12.0`. |
 | `tmp_code_examples/cosmic_examples/cosmic-notifications` | `ec04a74d4f68be668d4b4b1e8f6a78ea413e167c` | 2026-11-24 | Tag `epoch-1.12.0`. |
@@ -46,24 +47,29 @@ git checkout -B epoch-1.12.0 epoch-1.12.0
 
 ## 2. libcosmic revision map
 
-| Consumer | libcosmic revision | Date | iced revision | Commits behind `be7937d5c` |
+| Consumer | libcosmic revision | Date | iced revision | Commits behind `93eb5d71a` |
 |---|---|---|---|---|
-| cosmic-applets `epoch-1.12.0` | `be7937d5c` | 2026-11-17 | `115018bfb` | 0 |
-| cosmic-panel `epoch-1.12.0` | `be7937d5c` | 2026-11-17 | `115018bfb` | 0 |
-| cosmic-settings `epoch-1.12.0` | `be7937d5c` | 2026-11-17 | `115018bfb` | 0 |
-| cosmic-notifications `epoch-1.12.0` | `be7937d5c` | 2026-11-17 | `115018bfb` | 0 |
-| cosmarden (`Cargo.lock`) | `be7937d5c` | 2026-11-17 | `115018bfb` | 0 |
+| cosmic-applets `epoch-1.12.0` | `be7937d5c` | 2026-11-17 | `115018bfb` | 11 |
+| cosmic-panel `epoch-1.12.0` | `be7937d5c` | 2026-11-17 | `115018bfb` | 11 |
+| cosmic-settings `epoch-1.12.0` | `be7937d5c` | 2026-11-17 | `115018bfb` | 11 |
+| cosmic-notifications `epoch-1.12.0` | `be7937d5c` | 2026-11-17 | `115018bfb` | 11 |
+| cosmarden (`Cargo.lock`) | `93eb5d71a` | 2026-12-03 | `ae430f83` | 0 |
 
-All four consumer tags pin the same revision, so our pin is the release
-revision. `master` adds only one Weblate translation commit and its merge.
+All four consumer tags pin the same revision, so the 1.12 release shipped one
+libcosmic for every COSMIC surface. Our pin is the 1.12-era master tip 11
+commits ahead of it; section 6.4 classifies those commits. The applet API they
+touch is additive (a defaulted `on_applet_settings` hook and an optional
+Wayland protocol bind), so the tag's applet code still compiles against what
+this project builds.
 
-The bundled iced moves from `229186b5` to `115018bfb` (5 commits). Since
-`8fa46ccd4` (libcosmic) and `d09109da` (iced) each removed the `rev` from the
-`cctk` dependency, cosmic-protocols is no longer pinned per revision: both
-crates use the bare URL, so the lock resolves one source at the
-cosmic-protocols `main` tip, `815b2c5d` (2026-11-09). That is one source, but
-it is not fixed by the release tag any more — a later `cargo update` can move
-it, so re-check after one (section 8).
+The bundled iced moves from `229186b5` to `ae430f83` (8 commits over the 1.12
+release's `115018bfb`). Since `8fa46ccd4` (libcosmic) and `d09109da` (iced)
+each removed the `rev` from the `cctk` dependency, cosmic-protocols is no
+longer pinned per revision: both crates use the bare URL, so the lock resolves
+one source at the cosmic-protocols `main` tip. The tip moved to `7410f60f`
+(2026-11-30) because iced's panel-applet protocol needs it. That is one
+source, but it is not fixed by the release tag any more — a later
+`cargo update` can move it, so re-check after one (section 8).
 
 ## 3. What changed in cosmic-applets since the 1.11 snapshot
 
@@ -161,12 +167,12 @@ open or still not applicable.
 ## 5. Adopted: `cosmic_launch::process::spawn`
 
 libcosmic `95236a944` introduced the `cosmic-launch` crate and moved
-`src/process.rs` into it. At `be7937d5c` there is no `cosmic::process`
-module: the `process` feature still exists in `Cargo.toml` but nothing
-references it. The replacement is `cosmic_launch::process::spawn`, with the
-same signature (`async fn spawn(Command) -> Option<u32>`) and the same double
-fork: the intermediate child is reaped by its own `waitpid`, and the real
-child is reparented to init.
+`src/process.rs` into it. Since then there is no `cosmic::process` module: the
+`process` feature still exists in `Cargo.toml` but nothing references it. The
+replacement is `cosmic_launch::process::spawn`, with the same signature
+(`async fn spawn(Command) -> Option<u32>`) and the same double fork: the
+intermediate child is reaped by its own `waitpid`, and the real child is
+reparented to init.
 
 Changes:
 
@@ -190,10 +196,10 @@ provides exactly that.
 
 ## 6. Which of the other 1.12 patches matter to us
 
-`430f3d48a..be7937d5c` is 29 commits and moves iced from `229186b5` to
-`115018bfb` (5 commits). Every one is in the release: the tags pin
-`be7937d5c`, and `master` adds only a translation commit on top. Reproduce
-any of them with `git show <hash>` inside `tmp_code_examples/libcosmic` or
+`430f3d48a..93eb5d71a` is 40 commits (39 non-merge): the 29 release commits up
+to `be7937d5c`, plus the 11 post-tag commits classified in section 6.4. The
+bundled iced moves from `229186b5` to `ae430f83` (8 commits). Reproduce any of
+them with `git show <hash>` inside `tmp_code_examples/libcosmic` or
 `tmp_code_examples/iced`.
 
 ### 6.1 User-visible through the bump
@@ -235,6 +241,30 @@ any of them with `git show <hash>` inside `tmp_code_examples/libcosmic` or
   `d82d438c3` (taffy), `8a5a08f24` (dependency refresh), `822260fbe`
   (clippy), `fb9189b92` (SPDX header), `3c3184e7d` (CI).
 
+### 6.4 Post-tag commits in this pin
+
+`be7937d5c..93eb5d71a` is 11 commits (10 non-merge), 30 files, +845/−127, plus
+3 iced commits. These are not in the 1.12 release; the pin takes them because
+the 1.10-era precedent is to ride the master tip when it carries fixes. The
+applet-facing API changes are additive, so a 1.12 panel still runs this build.
+
+| Commit | Change | Verdict for cosmarden |
+|---|---|---|
+| `4863502fa` | Text inputs draw the caret after the text and clamp it to the text bounds, so an empty focused field shows a blinking caret. | Adopted by the bump. Our unlock, search and entry forms get it with no call-site change. |
+| `d00831728` | Segmented-button bounds account for the virtual offset of a scrolled parent. | Adopted. Our filter control is not scrolled, so the visible behavior is unchanged; hit-testing is correct if it ever moves into one. |
+| `dd5f76b10` | Panel-applet protocol: libcosmic applies panel settings received over Wayland (`Action::AppletSettings`, `Application::on_applet_settings`, optional `PanelAppletV1` bind); the `COSMIC_PANEL_*` env vars remain the initial values. | Not adopted in code. The bind is optional and the 1.12 panel does not speak the protocol, so our applet keeps using the env vars. It activates only when the panel does; our default `on_applet_settings` is fine. |
+| `42362d98a` | Nav bar and context drawer animation (`widget::slide`). | Not applicable: the UI has neither. |
+| `2aa118c04` | Dropdown ignores scroll-wheel movement for item selection. | Not applicable: the UI uses no dropdown. |
+| `56750c769` | Single-instance D-Bus path replaces `-` with `_`, and a failure to serve the interface is logged instead of exiting the process. | Adopted. Our `APP_ID` has no hyphen, so the path is unchanged; the `APP_ID` comment in `app/state.rs` was updated because the exit-on-failure wording no longer describes the code. |
+| `b61feff32` | Opt-in text ellipsis (`text_ellipsize_{start,middle,end,none}`) for segmented-button/nav-bar models. | Not adopted. Our two models (vault-type filter, generator tabs) carry short labels; the entry list is `button::text`, not a model. |
+| `499df2cf2` | Theme portal settings watch waits before restarting, instead of restarting in a tight loop. | Adopted by the bump; no code change. |
+| `93eb5d71a` | Context-drawer overlay keeps the left padding. | Not applicable: the UI uses no context drawer. |
+| `009fb9d41`, `5a5ad1eab` | Weblate translation updates. | Nothing. |
+
+The iced commits are `7b582c08` (SVG alpha channel support; our embedded
+symbolic icon is opaque), `4a366256` (the panel-applet protocol transport used
+by `dd5f76b10`), and `ae430f83` (dependency refresh).
+
 ## 7. Practices: status of the 1.11 verdicts
 
 | Item | Status at 1.12 |
@@ -254,10 +284,17 @@ any of them with `git show <hash>` inside `tmp_code_examples/libcosmic` or
   the protocols together. After any update run
   `grep -o 'git+https://github.com/pop-os/cosmic-protocols[^"]*' Cargo.lock | sort -u`
   and check it prints one line. It currently prints
-  `git+https://github.com/pop-os/cosmic-protocols#815b2c5d…`.
+  `git+https://github.com/pop-os/cosmic-protocols#7410f60f…`, which the iced
+  panel-applet protocol requires.
+- **The pin is 1.12-era master, not the 1.12 release.** It is newer than the
+  panel, settings and notifications that ship `epoch-1.12.0`. The only
+  protocol-level difference is the opt-in panel-applet interface: iced binds
+  it with `.ok()` and the 1.12 panel never advertises it, so the applet runs on
+  `COSMIC_PANEL_*` exactly as before. A panel that speaks the protocol will
+  switch the applet to it without a cosmarden change.
 - **`cosmic-launch` needs `rand ^0.10.3`.** The lock's quinn chain had
   `rand 0.10.2`, so the first `cargo update -p libcosmic --precise
-  be7937d5c` fails to resolve. Bump `rand` first:
+  93eb5d71a` fails to resolve. Bump `rand` first:
   `cargo update -p rand@0.10.2 --precise 0.10.4`, then pin libcosmic.
 - `cosmic-panel`'s own `Cargo.lock` names different cosmic-protocols
   revisions for its binary crates (`32283d7` for the panel, `c0cff4d` for the

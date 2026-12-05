@@ -47,14 +47,16 @@ zeroize = { version = "1.8", features = ["derive"] }
 # pinning a rev here for fully controlled bumps, at the cost of that duplicate
 # compilation; we chose the unified graph instead.
 #
-# The lock deliberately holds be7937d5c (2026-11-17), the COSMIC 1.12-era
-# revision every epoch-1.12.0 consumer tag pins. It trails the master tip
-# 009fb9d41 (2026-11-24) by one translation commit plus its merge, so no
-# out-of-release widget fix is missing. Since the 1.12 cycle cosmic-protocols
-# is no longer pinned per revision: commit 8fa46ccd4 removed the `rev` from
-# libcosmic's own Cargo.toml and the bundled iced submodule (115018bfb) did
+# The lock deliberately holds 93eb5d71a (2026-12-03), the COSMIC 1.12-era
+# master tip. It is 11 commits past be7937d5c (2026-11-17), the revision every
+# epoch-1.12.0 consumer tag pins; those commits are widget fixes plus the
+# opt-in panel-applet protocol, classified in
+# docs/cosmic_applets_review_1.12.md. Since the 1.12 cycle cosmic-protocols is
+# no longer pinned per revision: commit 8fa46ccd4 removed the `rev` from
+# libcosmic's own Cargo.toml and the bundled iced submodule (ae430f83) did
 # the same, so both use the bare URL and the lock resolves one source at
-# master (815b2c5d, 2026-11-09). That also means any `cargo update` can move
+# master (7410f60f, 2026-11-30 — the revision that adds the panel-applet
+# protocol iced now needs). That also means any `cargo update` can move
 # cosmic-protocols; re-check for one source after an update
 # (docs/cosmic_applets_review_1.12.md).
 # A [patch] cannot repair a two-source split — Cargo rejects a same-URL patch
@@ -63,9 +65,9 @@ zeroize = { version = "1.8", features = ["derive"] }
 # 53314201b existed only because the then-tip's "chore: update iced" commit
 # left those two pins disagreeing (iced at c0cff4d, libcosmic at 32283d7),
 # resolving two cosmic-protocols sources into the graph. cosmic-panel-config
-# moves with the bump to 7e3dc12e, the cosmic-panel commit the epoch-1.12.0
-# tag pins (crate version 1.12.0). The revision map and the commits this pin
-# carries are in docs/cosmic_applets_review_1.12.md.
+# stays at 7e3dc12e, the cosmic-panel commit the epoch-1.12.0 tag pins (crate
+# version 1.12.0). The revision map and the commits this pin carries are in
+# docs/cosmic_applets_review_1.12.md.
 libcosmic = { git = "https://github.com/pop-os/libcosmic" }
 cosmic-config = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["macro"] }
 # `cosmic::process` was removed at the 1.12 revision: the double-fork spawner
