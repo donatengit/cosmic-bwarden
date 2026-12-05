@@ -33,6 +33,26 @@ ignore = [
     # ships a fixed release this entry must go.
     "RUSTSEC-2023-0071",
 
+    # RUSTSEC-2026-0620 — curve25519-dalek 4.1.3, "Scalar Multiplication
+    # Arithmetic Bug in AVX-512 Backend" (2026-11-29). The AVX-512 backend can
+    # produce wrong results for a scalar multiplication on an attacker-chosen
+    # Edwards/Ristretto point. Reachable here only as
+    #   curve25519-dalek <- ed25519-dalek 2.2.0 <- ssh-key 0.6.7
+    #     <- ssh-agent-lib 0.5.2 <- cosmarden-agent
+    # Why accepted: for 4.0.0–4.1.3 the AVX-512 backend is compiled only under
+    # `cfg(nightly)` (curve25519-dalek's build.rs sets `nightly` from the
+    # compiler channel; src/backend/mod.rs gates `BackendKind::Avx512` on it),
+    # and the advisory's own workaround for this range is "compile on stable".
+    # CI, `just build` and packaging/PKGBUILD all use the stable toolchain, so
+    # the affected backend is absent from every shipped binary. Even a nightly
+    # build would not hit the described impact: the agent signs with its own
+    # Ed25519 key and never verifies an attacker-supplied signature, which is
+    # the operation the advisory names. Patched in curve25519-dalek 5.1.0,
+    # unreachable until ssh-agent-lib moves from ssh-key 0.6 to ssh-key 0.7
+    # (0.6.0, the latest release, and its master still pins 0.6). Drop this
+    # entry then.
+    "RUSTSEC-2026-0620",
+
     # --- Linked, but no affected operation is invoked ----------------------
 
     # RUSTSEC-2026-0186 — memmap2 0.8.0 validates neither `offset` nor `len` for
