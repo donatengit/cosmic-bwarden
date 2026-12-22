@@ -460,25 +460,12 @@ pub async fn register_user(url: &str, email: &str, password: &str) -> Result<()>
         None,
         None,
     )?;
-    let protected_key = cosmarden_core::cipherstring::CipherString::encrypt_symmetric(
-        &identity.keys,
-        identity.keys.data(),
-    )?;
-    let master_password_hash = cosmarden_core::base64::encode(identity.master_password_hash.hash());
-
     // Use the agent's own registration path so test setup and production cannot
     // drift — they did once, when this helper kept the old single-step flow
     // after the agent had moved to the two-step one.
     let client = Client::new(&format!("{url}/api"), &format!("{url}/identity"));
     client
-        .register(
-            email,
-            "Test User",
-            &master_password_hash,
-            &protected_key.to_string(),
-            KdfType::Pbkdf2,
-            600_000,
-        )
+        .register(email, "Test User", &identity, KdfType::Pbkdf2, 600_000)
         .await?;
     Ok(())
 }

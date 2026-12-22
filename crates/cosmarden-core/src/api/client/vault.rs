@@ -40,7 +40,12 @@ impl Client {
                     .collect();
                 Ok(SyncResult {
                     key: sync_res.profile.key,
-                    protected_private_key: sync_res.profile.protected_private_key,
+                    // Bitwarden/Vaultwarden's sync profile carries the wrapped
+                    // account private key as `privateKey`.
+                    protected_private_key: sync_res
+                        .profile
+                        .private_key
+                        .or(sync_res.profile.protected_private_key),
                     org_keys,
                     user_id: sync_res.profile.id,
                     entries: ciphers,

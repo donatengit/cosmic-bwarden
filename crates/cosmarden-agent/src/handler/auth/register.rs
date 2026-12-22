@@ -41,27 +41,8 @@ pub async fn handle_register(
         }
     };
 
-    let protected_key = match cosmarden_core::cipherstring::CipherString::encrypt_symmetric(
-        &identity.keys,
-        identity.keys.data(),
-    ) {
-        Ok(cs) => cs.to_string(),
-        Err(e) => {
-            return Response::Error {
-                message: format!("encryption failed: {}", e),
-            };
-        }
-    };
-
     match client
-        .register(
-            &email,
-            "Cosmic User",
-            &cosmarden_core::base64::encode(identity.master_password_hash.hash()),
-            &protected_key,
-            kdf_type,
-            kdf_iterations,
-        )
+        .register(&email, "Cosmic User", &identity, kdf_type, kdf_iterations)
         .await
     {
         Ok(_) => Response::Ack,

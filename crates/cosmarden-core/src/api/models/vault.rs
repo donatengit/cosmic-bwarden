@@ -792,9 +792,11 @@ mod encrypted_for_tests {
         let profile: SyncResProfile = serde_json::from_value(serde_json::json!({
             "id": "user-uuid",
             "key": "2.some-key",
+            "privateKey": "2.some-private-key",
             "organizations": []
         }))
         .expect("deserialize SyncResProfile");
         assert_eq!(profile.id, "user-uuid");
+        assert_eq!(profile.private_key.as_deref(), Some("2.some-private-key"));
     }
 }

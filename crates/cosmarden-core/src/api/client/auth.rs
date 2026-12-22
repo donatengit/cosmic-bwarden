@@ -1,6 +1,9 @@
+use crate::account_keys::AccountKeys;
 use crate::api::client::{Client, DEVICE_TYPE};
 use crate::api::models::*;
+use crate::cipherstring::CipherString;
 use crate::error::{Error, Result};
+use crate::identity::Identity;
 use crate::json::DeserializeJsonWithPathAsync as _;
 
 impl Client {
@@ -28,22 +31,25 @@ impl Client {
         &self,
         email: &str,
         name: &str,
-        master_password_hash: &str,
-        protected_key: &str,
+        identity: &Identity,
         kdf: KdfType,
         kdf_iterations: u32,
     ) -> Result<()> {
         let client = self.reqwest_client().await?;
 
-        let base = serde_json::json!({
-            "email": email,
-            "name": name,
-            "masterPasswordHash": master_password_hash,
-            "masterPasswordHint": "",
-            "key": protected_key,
-            "kdf": kdf as u32,
-            "kdfIterations": kdf_iterations,
-        });
+        let protected_key =
+            CipherString::encrypt_symmetric(&identity.keys, identity.keys.data())?.to_string();
+        let master_password_hash = crate::base64::encode(identity.master_password_hash.hash());
+        let account_keys = AccountKeys::generate(&identity.keys)?;
+        let base = register_payload(
+            email,
+            name,
+            &master_password_hash,
+            &protected_key,
+            &account_keys,
+            kdf,
+            kdf_iterations,
+        );
 
         // Vaultwarden 1.34+ uses Bitwarden's two-step identity flow. Step one
         // requests an email-verification token; with mail disabled (self-hosted
@@ -220,6 +226,32 @@ impl Client {
     }
 }
 
+fn register_payload(
+    email: &str,
+    name: &str,
+    master_password_hash: &str,
+    protected_key: &str,
+    account_keys: &AccountKeys,
+    kdf: KdfType,
+    kdf_iterations: u32,
+) -> serde_json::Value {
+    serde_json::json!({
+        "email": email,
+        "name": name,
+        "masterPasswordHash": master_password_hash,
+        "masterPasswordHint": "",
+        "key": protected_key,
+        // Vaultwarden 1.38 requires the account's asymmetric key pair on
+        // registration; the private half is wrapped with the user key.
+        "keys": {
+            "encryptedPrivateKey": account_keys.encrypted_private_key,
+            "publicKey": account_keys.public_key,
+        },
+        "kdf": kdf as u32,
+        "kdfIterations": kdf_iterations,
+    })
+}
+
 pub(crate) fn map_connect_error(err: ConnectErrorRes) -> Error {
     if err.error == "invalid_grant" {
         if let Some(token) = err.sso_email_2fa_session_token {
@@ -319,5 +351,25 @@ mod tests {
     fn falls_back_to_raw_error_code_when_nothing_else_present() {
         let err = map_connect_error(base_error("some_error"));
         assert!(matches!(err, Error::Other(msg) if msg == "some_error"));
+    }
+
+    #[test]
+    fn register_payload_carries_asymmetric_keys() {
+        let account_keys = AccountKeys {
+            encrypted_private_key: "enc".to_string(),
+            public_key: "pub".to_string(),
+        };
+        let payload = register_payload(
+            "a@b.com",
+            "A",
+            "hash",
+            "wrapped-key",
+            &account_keys,
+            KdfType::Pbkdf2,
+            600_000,
+        );
+        assert_eq!(payload["keys"]["encryptedPrivateKey"], "enc");
+        assert_eq!(payload["keys"]["publicKey"], "pub");
+        assert_eq!(payload["key"], "wrapped-key");
     }
 }
