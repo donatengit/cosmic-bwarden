@@ -203,61 +203,6 @@ impl From<&str> for Token {
     }
 }
 
-#[cfg(test)]
-mod token_tests {
-    use super::{Token, TokenRepr, LEN};
-
-    #[test]
-    fn roundtrips_and_uses_the_locked_buffer() {
-        let jwt = "eyJhbGciOiJSUzI1NiJ9.payload.signature";
-        let token = Token::from_string(jwt);
-        assert_eq!(token.expose(), jwt);
-        assert!(matches!(token.0, TokenRepr::Locked(_)));
-    }
-
-    #[test]
-    fn boundary_size_still_fits_the_locked_buffer() {
-        let s = "a".repeat(LEN);
-        let token = Token::from_string(&s);
-        assert_eq!(token.expose(), s);
-        assert!(matches!(token.0, TokenRepr::Locked(_)));
-    }
-
-    // Regression guard: `ArrayVec::extend` panics past capacity — an
-    // oversized JWT must degrade to the heap fallback, not abort the agent.
-    #[test]
-    fn oversized_token_degrades_to_heap_instead_of_panicking() {
-        let s = "a".repeat(LEN + 1);
-        let token = Token::from_string(&s);
-        assert_eq!(token.expose(), s);
-        assert!(matches!(token.0, TokenRepr::Heap(_)));
-    }
-
-    #[test]
-    fn debug_never_prints_the_token() {
-        let token = Token::from_string("super-secret-token");
-        assert_eq!(format!("{token:?}"), "********");
-    }
-
-    #[test]
-    fn from_string_zeroizes_the_source() {
-        // Can't observe the freed allocation safely; assert the API shape —
-        // From<String> takes ownership so the source can't linger in scope.
-        let source = String::from("token-material");
-        let token = Token::from(source);
-        assert_eq!(token.expose(), "token-material");
-    }
-
-    #[test]
-    fn clone_preserves_content_and_representation() {
-        let token = Token::from_string("abc");
-        let clone = token.clone();
-        drop(token);
-        assert_eq!(clone.expose(), "abc");
-        assert!(matches!(clone.0, TokenRepr::Locked(_)));
-    }
-}
-
 #[derive(Clone)]
 pub struct Password {
     password: Vec,
@@ -352,5 +297,60 @@ impl ApiKey {
 
     pub fn client_secret(&self) -> &[u8] {
         self.client_secret.password()
+    }
+}
+
+#[cfg(test)]
+mod token_tests {
+    use super::{Token, TokenRepr, LEN};
+
+    #[test]
+    fn roundtrips_and_uses_the_locked_buffer() {
+        let jwt = "eyJhbGciOiJSUzI1NiJ9.payload.signature";
+        let token = Token::from_string(jwt);
+        assert_eq!(token.expose(), jwt);
+        assert!(matches!(token.0, TokenRepr::Locked(_)));
+    }
+
+    #[test]
+    fn boundary_size_still_fits_the_locked_buffer() {
+        let s = "a".repeat(LEN);
+        let token = Token::from_string(&s);
+        assert_eq!(token.expose(), s);
+        assert!(matches!(token.0, TokenRepr::Locked(_)));
+    }
+
+    // Regression guard: `ArrayVec::extend` panics past capacity — an
+    // oversized JWT must degrade to the heap fallback, not abort the agent.
+    #[test]
+    fn oversized_token_degrades_to_heap_instead_of_panicking() {
+        let s = "a".repeat(LEN + 1);
+        let token = Token::from_string(&s);
+        assert_eq!(token.expose(), s);
+        assert!(matches!(token.0, TokenRepr::Heap(_)));
+    }
+
+    #[test]
+    fn debug_never_prints_the_token() {
+        let token = Token::from_string("super-secret-token");
+        assert_eq!(format!("{token:?}"), "********");
+    }
+
+    #[test]
+    fn from_string_zeroizes_the_source() {
+        // Can't observe the freed allocation safely; assert the API shape —
+        // From<String> takes ownership so the source can't linger in scope.
+        let source = String::from("token-material");
+        let token = Token::from(source);
+        assert_eq!(token.expose(), "token-material");
+    }
+
+    #[test]
+    fn clone_preserves_content_and_representation() {
+        let token = Token::from_string("abc");
+        let clone = token.clone();
+        drop(token);
+        assert_eq!(clone.expose(), "abc");
+        assert!(matches!(clone.0, TokenRepr::Locked(_)));
     }
 }

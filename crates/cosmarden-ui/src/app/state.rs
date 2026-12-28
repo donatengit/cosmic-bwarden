@@ -20,33 +20,6 @@ use crate::message::{Message, UnlockMode, View, WindowState};
 /// the handoff. See `tests` below for the regression guard.
 pub const APP_ID: &str = "com.enikeev.cosmarden";
 
-#[cfg(test)]
-mod app_id_tests {
-    use super::APP_ID;
-
-    #[test]
-    fn app_id_is_a_valid_dbus_object_path_when_dot_replaced_with_slash() {
-        assert_eq!(APP_ID, "com.enikeev.cosmarden");
-        assert!(
-            !APP_ID.contains("cosmic-bwarden") && !APP_ID.contains("COSMIC_BWARDEN"),
-            "shipped App ID still uses the old product prefix: {APP_ID}"
-        );
-        for segment in APP_ID.split('.') {
-            assert!(
-                !segment.is_empty()
-                    && segment
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '_'),
-                "APP_ID segment {segment:?} is not a valid D-Bus object path \
-                 segment (only [A-Za-z0-9_] allowed) — this keeps the \
-                 single-instance object path identical to the App ID for \
-                 run_single_instance/dbus_activation in the Application-mode \
-                 window (\"Open Vault Window\")"
-            );
-        }
-    }
-}
-
 /// The two panes of the main vault window's resizable split.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VaultPane {
@@ -413,5 +386,32 @@ impl cosmic::app::CosmicFlags for AppFlags {
 
     fn action(&self) -> Option<&String> {
         None
+    }
+}
+
+#[cfg(test)]
+mod app_id_tests {
+    use super::APP_ID;
+
+    #[test]
+    fn app_id_is_a_valid_dbus_object_path_when_dot_replaced_with_slash() {
+        assert_eq!(APP_ID, "com.enikeev.cosmarden");
+        assert!(
+            !APP_ID.contains("cosmic-bwarden") && !APP_ID.contains("COSMIC_BWARDEN"),
+            "shipped App ID still uses the old product prefix: {APP_ID}"
+        );
+        for segment in APP_ID.split('.') {
+            assert!(
+                !segment.is_empty()
+                    && segment
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_'),
+                "APP_ID segment {segment:?} is not a valid D-Bus object path \
+                 segment (only [A-Za-z0-9_] allowed) — this keeps the \
+                 single-instance object path identical to the App ID for \
+                 run_single_instance/dbus_activation in the Application-mode \
+                 window (\"Open Vault Window\")"
+            );
+        }
     }
 }
