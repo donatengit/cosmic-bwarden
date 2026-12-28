@@ -32,7 +32,7 @@ env_logger = { version = "0.11", default-features = false, features = ["auto-col
 libc = "0.2"
 rustix = { workspace = true }
 zbus = { workspace = true }
-oo7 = { version = "0.3", optional = true }
+oo7 = { version = "0.7", optional = true }
 tss-esapi = { version = "8.0.0-alpha.2", optional = true, features = ["generate-bindings"] }
 totp-rs = { version = "5.7.1", features = ["otpauth"] }
 zeroize = { workspace = true }

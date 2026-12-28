@@ -84,7 +84,7 @@ trait Notifications {
         summary: &str,
         body: &str,
         actions: &[&str],
-        hints: HashMap<&str, zbus::zvariant::Value<'_>>,
+        hints: HashMap<&str, zbus::Variant<'_>>,
         expire_timeout: i32,
     ) -> zbus::Result<u32>;
 }

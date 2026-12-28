@@ -99,4 +99,17 @@ ignore = [
     # cosmarden-tests; the tarballs it handles are container images we
     # build in CI, not untrusted input. Absent from all shipped binaries.
     "RUSTSEC-2025-0111",
+
+    # --- Fixed, but the advisory's patched range has not caught up -------
+
+    # RUSTSEC-2026-0724 — zbus <6.9.0 stops reading a connection when a message
+    # header carries an unknown field code. Every direct consumer here (agent,
+    # UI, Plasma tray, oo7, ksni) is on zbus 6.9.0. The only 5.x copy left in
+    # Cargo.lock is zbus 5.19.1 pulled by accesskit_unix/atspi via libcosmic's
+    # pinned iced, which cannot take a 6.x release yet. zbus 5.19.1 (released
+    # 2026-12-28) backports the fix — CHANGELOG lists RUSTSEC-2026-0724 and its
+    # message tests cover unknown header fields — but the RustSec advisory
+    # still lists only ">= 6.9.0" as patched. Drop this ignore once the
+    # advisory range includes 5.19.1 (or libcosmic moves accesskit to 6.x).
+    "RUSTSEC-2026-0724",
 ]

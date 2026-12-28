@@ -12,7 +12,7 @@ use zbus::MatchRule;
 /// (but not provably) wins. Best-effort: on failure (e.g. polkit denies
 /// `org.freedesktop.login1.inhibit-delay-sleep`) we log and continue with the
 /// racy behavior rather than degrade lock-on-sleep entirely.
-async fn take_delay_inhibitor(connection: &zbus::Connection) -> Option<zbus::zvariant::OwnedFd> {
+async fn take_delay_inhibitor(connection: &zbus::Connection) -> Option<zbus::OwnedFd> {
     match connection
         .call_method(
             Some("org.freedesktop.login1"),
@@ -28,7 +28,7 @@ async fn take_delay_inhibitor(connection: &zbus::Connection) -> Option<zbus::zva
         )
         .await
     {
-        Ok(reply) => match reply.body().deserialize::<zbus::zvariant::OwnedFd>() {
+        Ok(reply) => match reply.body().deserialize::<zbus::OwnedFd>() {
             Ok(fd) => Some(fd),
             Err(e) => {
                 log::warn!("logind Inhibit: could not read returned fd: {e}");
@@ -74,10 +74,8 @@ pub async fn listen_to_logind(state: Arc<Mutex<State>>) -> zbus::Result<()> {
         let rule = MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .interface(interface)
-            .expect("valid interface name")
             .member(member)
-            .expect("valid member name")
-            .build();
+            .build()?;
         proxy.add_match_rule(rule).await?;
     }
 

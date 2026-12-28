@@ -20,7 +20,7 @@ anyhow = { workspace = true }
 # Text-only clipboard (`Copy login` / `Copy password`). Default features would
 # pull the image-data support this tray has no use for.
 arboard = { version = "3.4", default-features = false }
-ksni = "0.3"
+ksni = "0.4"
 png = "0.17"
 postcard = { workspace = true }
 # The appearance portal (panel light/dark, and its change signal). zbus is

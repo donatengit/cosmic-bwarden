@@ -10,7 +10,7 @@
 //! Everything that decides is pure and unit-tested; the portal read and the
 //! file lookups are the only I/O.
 
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 
 fn xdg_config(rel: &str) -> std::path::PathBuf {
     if let Ok(home) = std::env::var("XDG_CONFIG_HOME") {
@@ -81,11 +81,11 @@ pub fn parse_gtk_prefer_dark(text: &str) -> Option<bool> {
     None
 }
 
-fn owned_u32(v: &OwnedValue) -> Option<u32> {
+fn owned_u32(v: &OwnedVariant) -> Option<u32> {
     match &**v {
-        zbus::zvariant::Value::U32(n) => Some(*n),
-        zbus::zvariant::Value::Value(inner) => match inner.as_ref() {
-            zbus::zvariant::Value::U32(n) => Some(*n),
+        zbus::Variant::U32(n) => Some(*n),
+        zbus::Variant::Variant(inner) => match inner.as_ref() {
+            zbus::Variant::U32(n) => Some(*n),
             _ => u32::try_from(v).ok(),
         },
         _ => u32::try_from(v).ok(),
@@ -131,9 +131,9 @@ pub async fn panel_is_dark() -> bool {
     default_path = "/org/freedesktop/portal/desktop"
 )]
 trait Settings {
-    fn read(&self, namespace: &str, key: &str) -> zbus::Result<OwnedValue>;
+    fn read(&self, namespace: &str, key: &str) -> zbus::Result<OwnedVariant>;
     #[zbus(signal)]
-    fn setting_changed(&self, namespace: &str, key: &str, value: OwnedValue) -> zbus::Result<()>;
+    fn setting_changed(&self, namespace: &str, key: &str, value: OwnedVariant) -> zbus::Result<()>;
 }
 
 /// Call `on_change(is_dark)` whenever the portal color-scheme flips.

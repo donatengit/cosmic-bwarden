@@ -9,7 +9,7 @@ use crate::state::{self, TrayState};
 use crate::supervisor::{self, Signal, Supervisor};
 use crate::theme;
 use cosmarden_core::agent_client::AgentClient;
-use ksni::menu::{MenuItem, StandardItem, SubMenu};
+use ksni::menu::{MenuItem, StandardItem, Submenu};
 use ksni::TrayMethods as _;
 use tokio::sync::mpsc;
 
@@ -35,7 +35,7 @@ impl ksni::Tray for PlasmaTray {
     /// `ItemIsMenu` makes Plasma ≥ 6.4 skip `Activate` entirely. ksni answers
     /// `UnknownMethod` to `Activate` for the hosts that still call it (GNOME
     /// shell's appindicator extension, Plasma < 6.4), which makes those show
-    /// the menu as well. Verified in ksni 0.3.6 `dbus_interface.rs`.
+    /// the menu as well. Verified in ksni 0.4.0 `dbus_interface.rs`.
     const MENU_ON_ACTIVATE: bool = true;
 
     fn id(&self) -> String {
@@ -65,7 +65,7 @@ impl ksni::Tray for PlasmaTray {
 fn node_to_ksni(node: MenuNode) -> MenuItem<PlasmaTray> {
     match node {
         MenuNode::Separator => MenuItem::Separator,
-        MenuNode::SubMenu { label, children } => SubMenu {
+        MenuNode::SubMenu { label, children } => Submenu {
             label,
             submenu: children.into_iter().map(node_to_ksni).collect(),
             ..Default::default()
@@ -73,7 +73,7 @@ fn node_to_ksni(node: MenuNode) -> MenuItem<PlasmaTray> {
         .into(),
         MenuNode::Item { label, command } => StandardItem {
             label,
-            activate: Box::new(move |tray: &mut PlasmaTray| {
+            activate: Box::new(move |tray: &mut PlasmaTray, _xdg_token| {
                 // The host calls this on its own thread; hand the command to
                 // the supervisor instead of doing agent work here.
                 let _ = tray.commands.send(command.clone());

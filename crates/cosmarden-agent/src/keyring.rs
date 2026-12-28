@@ -27,9 +27,9 @@ pub async fn store_tokens(
             .create_item(
                 &format!("Bitwarden Session for {} ({})", email, server),
                 &attributes,
-                secret.as_bytes(),
+                oo7::Secret::text(secret),
                 true,
-                "text/plain",
+                None,
             )
             .await?;
         Ok(())
@@ -54,8 +54,10 @@ pub async fn get_tokens(server: &str, email: &str) -> anyhow::Result<Option<(Str
 
         let items = collection.search_items(&attributes).await?;
         if let Some(item) = items.first() {
-            let secret_bytes = item.secret().await?;
-            let secret_str = String::from_utf8(secret_bytes.to_vec())?;
+            let secret = item.secret().await?;
+            let secret_str = secret
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("keyring secret is not valid UTF-8"))?;
             if let Some((at, rt)) = secret_str.split_once(':') {
                 return Ok(Some((at.to_string(), rt.to_string())));
             }
@@ -82,7 +84,7 @@ pub async fn delete_tokens(server: &str, email: &str) -> anyhow::Result<()> {
 
         let items = collection.search_items(&attributes).await?;
         for item in items {
-            item.delete().await?;
+            item.delete(None).await?;
         }
         Ok(())
     }
