@@ -82,7 +82,7 @@ rsa = "0.9.9"
 sha1 = "0.10.6"
 sha2 = "0.10.9"
 rand = "0.9"
-zbus = { version = "6.9.0", default-features = false, features = ["tokio", "proxy"] }
+zbus = { version = "6.10.0", default-features = false, features = ["tokio", "proxy"] }
 
 # `cargo build --release` and `cargo bloat` fail with "cannot prefer dynamic
 # linking when performing LTO" unless RUSTFLAGS is set, because

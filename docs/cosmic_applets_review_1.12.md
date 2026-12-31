@@ -219,9 +219,9 @@ them with `git show <hash>` inside `tmp_code_examples/libcosmic` or
 ### 6.2 Compatibility
 
 - zbus 6 (`b5396bc2f`) is internal to libcosmic, cosmic-config and
-  cosmic-launch. Our workspace uses zbus 6.9 for the agent protocol and the
+  cosmic-launch. Our workspace uses zbus 6.10 for the agent protocol and the
   Plasma tray; only the pinned accesskit/atspi accessibility stack still
-  carries zbus 5.19.1, so both majors coexist in the lock. No API crosses.
+  carries zbus 5.19.2, so both majors coexist in the lock. No API crosses.
 - `20641d68f` removes the `async-std` feature; we build with tokio.
 - `be7937d5c` fixes `surface_update` building without the `wayland` feature.
   We build with Wayland, so it is a no-op here.
